@@ -107,8 +107,8 @@ const fmtS = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60)
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ETAPES = {chargement: "Chargement des modèles", court: "Calibration du court", analyse: "Détection joueurs et balle", rendu: "Pose et vidéo annotée"};
 
-async function api(url, opts) {
-  const r = await fetch(url, opts);
+async function api(url, opts = {}) {
+  const r = await fetch(url, {...opts, headers: {...(opts.headers || {}), "X-Studio": "1"}});
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.erreur || `erreur ${r.status}`);
   return d;
@@ -148,6 +148,7 @@ function envoyer(fichier) {
   $("envoiErr").textContent = ""; $("envoi").hidden = false;
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/videos?nom=" + encodeURIComponent(fichier.name));
+  xhr.setRequestHeader("X-Studio", "1");
   xhr.upload.onprogress = e => {
     if (!e.lengthComputable) return;
     $("envoiBarre").style.width = (100 * e.loaded / e.total) + "%";

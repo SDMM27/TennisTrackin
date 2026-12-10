@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 EXTENSIONS_VIDEO = {".mp4", ".mov", ".m4v", ".mkv", ".avi"}
 TAILLE_BLOC = 1 << 20
+HOTES_LOCAUX = {"127.0.0.1", "localhost", "::1"}
 # Part de la barre de progression donnée à chaque étape (calibration, passe unique, rendu).
 ETAPES = {"court": (0.0, 0.05), "analyse": (0.05, 0.75), "rendu": (0.75, 1.0)}
 
@@ -304,8 +305,29 @@ class Gestionnaire(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):  # le navigateur a annulé la plage
                 pass
 
+    # --- protections ----------------------------------------------------------------------
+    def _hote_local(self) -> bool:
+        """Refuse un `Host` étranger (rebinding DNS : un site qui se ferait passer pour local)."""
+        hote = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        if hote in HOTES_LOCAUX:
+            return True
+        self._erreur(403, "hôte non autorisé")
+        return False
+
+    def _ecriture_autorisee(self) -> bool:
+        """Les écritures exigent l'en-tête `X-Studio` : un autre site ne peut pas l'envoyer sans
+        une requête préalable CORS, que le studio n'accepte jamais."""
+        if not self._hote_local():
+            return False
+        if self.headers.get("X-Studio") == "1":
+            return True
+        self._erreur(403, "en-tête X-Studio manquant")
+        return False
+
     # --- routes ----------------------------------------------------------------------------
     def do_GET(self):
+        if not self._hote_local():
+            return
         url = urlparse(self.path)
         chemin = unquote(url.path)
         s = self.studio
@@ -339,6 +361,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
             self._erreur(404, "introuvable")
 
     def do_POST(self):
+        if not self._ecriture_autorisee():
+            return
         url = urlparse(self.path)
         longueur = int(self.headers.get("Content-Length") or 0)
         try:
@@ -356,6 +380,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
             self._erreur(400, str(exc))
 
     def do_DELETE(self):
+        if not self._ecriture_autorisee():
+            return
         m = re.fullmatch(r"/api/analyses/([^/]+)", unquote(urlparse(self.path).path))
         if not m:
             return self._erreur(404, "introuvable")

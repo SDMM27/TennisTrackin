@@ -52,7 +52,8 @@ def serveur(tmp_path):
 
 def requete(url, donnees=None, methode=None, entetes=None):
     corps = json.dumps(donnees).encode() if isinstance(donnees, dict) else donnees
-    req = urllib.request.Request(url, data=corps, method=methode, headers=entetes or {})
+    entetes = {"X-Studio": "1", **(entetes or {})}
+    req = urllib.request.Request(url, data=corps, method=methode, headers=entetes)
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status, r.read(), dict(r.headers)
@@ -154,3 +155,17 @@ def test_echec_et_reprise(tmp_path, video_synthetique):
     (tmp_path / "analyses" / "vieille" / "etat.json").write_text('{"statut": "en_cours"}')
     relance = Studio(tmp_path, analyse=fausse_analyse([]))
     assert relance.etat("vieille")["statut"] == "erreur"
+
+
+def test_protections_navigateur(serveur, video_synthetique):
+    studio, base = serveur(fausse_analyse([]))
+    (studio.videos / "m.mp4").write_bytes(video_synthetique.read_bytes())
+    # Requête « simple » d'un autre site : pas d'en-tête X-Studio
+    req = urllib.request.Request(f"{base}/api/analyses", data=b'{"video": "m.mp4"}', method="POST")
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(req, timeout=10)
+    assert exc.value.code == 403
+    assert requete(f"{base}/api/videos?nom=a.mp4", b"x", entetes={"X-Studio": "0"})[0] == 403
+    # Rebinding DNS : nom d'hôte étranger
+    assert requete(f"{base}/api/videos", entetes={"Host": "attaquant.example"})[0] == 403
+    assert list(studio.analyses.iterdir()) == []
