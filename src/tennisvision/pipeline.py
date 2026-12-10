@@ -415,7 +415,7 @@ def analyze(
     if joueurs is not None:
         resume["joueurs"] = {
             **diagnostic_joueurs,
-            "pose": getattr(estimateur_pose, "chemin", None) is not None,
+            "pose": estimateur_pose is not None,
             "modele_pose": decrire_modele(modele_pose)
             if estimateur_pose is not None and modele_pose
             else None,

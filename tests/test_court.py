@@ -170,6 +170,20 @@ def test_video_sans_court_demande_les_coins(tmp_path):
     assert ecrire_court_json(resultat, tmp_path / "court.json") is None
 
 
+@pytest.mark.parametrize("forcer", [False, True])
+def test_video_sans_lignes_avec_coins_manuels(tmp_path, forcer):
+    images = [np.full((180, 320, 3), 90, np.uint8) for _ in range(10)]
+    chemin = ecrire_mp4(tmp_path / "vide.mp4", images)
+    match = tmp_path / "match.json"
+    coins = [[60, 40], [260, 40], [300, 170], [20, 170]]
+    match.write_text(json.dumps({"court_corners": {"px": coins, "kind": "doubles"}}))
+    resultat = calibrer_video(chemin, pas_s=0.2, match_json=match, forcer_manuel=forcer)
+    assert len(resultat.segments) == 1
+    debut, fin, cal = resultat.segments[0]
+    assert debut == 0 and fin is None and cal.source == "user"
+    assert ecrire_court_json(resultat, tmp_path / "court.json") is not None
+
+
 def test_lire_frames(tmp_path):
     chemin = _video_qui_bouge(tmp_path, n=12, bascule=99)
     lues = list(lire_frames(chemin, [9, 2, 5]))

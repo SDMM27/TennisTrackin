@@ -176,11 +176,16 @@ def calibrer_video(
 
     def controler(masque: np.ndarray) -> int | None:
         meilleure, meilleure_conf = None, 0.0
+        manuelle = None
         for k, cal in enumerate(calibrations):
+            if cal.source == "user" and manuelle is None:
+                manuelle = k
             c = confiance(cal.G, masque)
             if c >= max(RATIO_CONTROLE * cal.confiance, 0.3) and c > meilleure_conf:
                 meilleure, meilleure_conf = k, c
-        return meilleure
+        # Les coins manuels sont le repli quand les lignes sont peu détectables : ils valent pour
+        # la frame même si le contrôle par les lignes échoue, faute de mieux.
+        return meilleure if meilleure is not None else manuelle
 
     def suivre(masque: np.ndarray) -> int | None:
         """Petite dérive (téléphone qui glisse, panoramique) : réaffine la dernière calibration

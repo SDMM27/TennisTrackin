@@ -115,7 +115,7 @@ def _ajouter_options_analyse(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--no-court",
         action="store_true",
-        help="ne pas calibrer le court (ni court.json, ni players.csv, ni masque automatique)",
+        help="ne pas calibrer le court automatiquement (sans --court : ni court.json, ni players.csv)",
     )
     parser.add_argument(
         "--no-pose", action="store_true", help="ne pas estimer la pose des 2 joueurs"
