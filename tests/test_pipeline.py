@@ -161,6 +161,8 @@ def test_summary_sans_chemin_absolu(sortie, tmp_path):
         "frames": "frames.parquet",
         "summary": "summary.json",
         "match": "match.json",
+        "court": None,  # vidéo synthétique sans court : pas de calibration
+        "players": None,
     }
 
 

@@ -18,6 +18,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import tennisvision
@@ -241,14 +242,20 @@ def _est_entier(valeur) -> bool:
 
 
 def _fusion_moyenne(blocs: list[dict]) -> dict:
-    """Fusionne des blocs `{moyenne, max, n}` : moyenne pondérée par n, maximum des maxima."""
+    """Fusionne des blocs `{moyenne, max, n}` : moyenne pondérée par n, maximum des maxima ;
+    médiane recalculée sur toutes les valeurs quand les blocs les portent (`valeurs`)."""
     avec = [b for b in blocs if b["n"] and b["moyenne"] is not None]
     n = sum(b["n"] for b in avec)
-    return {
+    sortie = {
         "moyenne": sum(b["moyenne"] * b["n"] for b in avec) / n if n else None,
         "max": max(b["max"] for b in avec) if avec else None,
         "n": n,
     }
+    if blocs and all("valeurs" in b for b in blocs):
+        valeurs = [v for b in blocs for v in b["valeurs"]]
+        sortie["mediane"] = float(np.median(valeurs)) if valeurs else None
+        sortie["valeurs"] = valeurs
+    return sortie
 
 
 def _somme_matrices(matrices: list[dict]) -> dict:

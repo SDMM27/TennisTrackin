@@ -11,8 +11,10 @@ def _moyenne_max(valeurs: list[float]) -> dict:
     n = len(valeurs)
     return {
         "moyenne": sum(valeurs) / n if n else None,
+        "mediane": float(np.median(valeurs)) if n else None,
         "max": max(valeurs) if n else None,
         "n": n,
+        "valeurs": [round(float(v), 3) for v in valeurs],  # pour la médiane agrégée
     }
 
 
