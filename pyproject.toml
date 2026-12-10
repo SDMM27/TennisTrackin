@@ -35,7 +35,7 @@ tennisvision = "tennisvision.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tennisvision = ["schemas/*.json", "annotation/*.json", "models.toml"]
+tennisvision = ["schemas/*.json", "annotation/*.json", "models.toml", "studio/page.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -5,6 +5,7 @@ import logging
 import shutil
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -46,6 +47,7 @@ from tennisvision.validate import valider_fichier
 logger = logging.getLogger(__name__)
 
 PAS_LOG = 250  # fréquence du log de progression (en frames)
+PAS_PROGRESSION = 10  # fréquence du rappel `progression` (en frames)
 MODELE_BALLE_DEFAUT = "wasb_tennis"
 SANS_BALLE = "aucun"  # valeur de `modele_balle` qui désactive la balle
 MODELE_POSE_DEFAUT = "yolo11n_pose"
@@ -121,6 +123,7 @@ def _seconde_passe(
     joueurs=None,
     segments=None,
     poseur=None,
+    progression=None,
 ) -> None:
     """Seconde passe de décodage : pose des 2 joueurs (si `poseur`) et vidéo annotée (si
     `chemin`) avec personnes, traînée de la balle, étiquettes P1/P2 et minimap.
@@ -135,8 +138,11 @@ def _seconde_passe(
         for i, f in enumerate(joueurs["frame_idx"].to_numpy()):
             lignes_par_frame.setdefault(int(f), []).append(i)
     frames = iter_frames(info.path, start, end)
+    total = end - start + 1
     try:
         for idx, t_ms, image in frames:
+            if progression is not None and (idx - start) % PAS_PROGRESSION == 0:
+                progression("rendu", (idx - start) / total)
             lignes = lignes_par_frame.get(idx, [])
             h = homographie_a(segments, idx) if segments else None
             if poseur is not None and lignes:
@@ -219,6 +225,7 @@ def analyze(
     cote_p1: str = "proche",
     inverser_joueurs: bool = False,
     pas_court_s: float = 5.0,
+    progression: Callable[[str, float], None] | None = None,
 ) -> dict:
     """Analyse un intervalle de frames d'une vidéo et écrit les résultats.
 
@@ -263,6 +270,8 @@ def analyze(
             changements = changements_de_cote(json.load(f).get("events", []))
     resultat_court = None
     if court is None and masque is None and calibrer:
+        if progression is not None:
+            progression("court", 0.0)
         resultat_court = calibrer_video(info.path, start, end, match_json=match, pas_s=pas_court_s)
     masque_court, source_masque = _charger_masque(court, masque)
     avec_balle = detecteur_balle is not None or not _balle_desactivee(modele_balle)
@@ -336,6 +345,8 @@ def analyze(
                 candidats.extend(detecteur_balle.pousser(idx, image))
             temps[idx] = t_ms
             n_traitees += 1
+            if progression is not None and n_traitees % PAS_PROGRESSION == 0:
+                progression("analyse", n_traitees / total)
             if n_traitees % PAS_LOG == 0:
                 cadence = n_traitees / (time.perf_counter() - t0)
                 logger.info("%d/%d frames (%.1f fps)", n_traitees, total, cadence)
@@ -389,6 +400,7 @@ def analyze(
             joueurs,
             segments,
             estimateur_pose if joueurs is not None else None,
+            progression,
         )
     duree = time.perf_counter() - t0  # de bout en bout : passe unique, post-traitement, vidéo
 

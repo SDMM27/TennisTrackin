@@ -423,6 +423,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _ajouter_verbose(p_card)
 
+    p_studio = sub.add_parser(
+        "studio", help="interface web locale : importer une vidéo, analyser, voir les résultats"
+    )
+    p_studio.add_argument(
+        "--dossier",
+        type=Path,
+        default=Path("tennisvision-studio"),
+        help="dossier de travail (vidéos et analyses ; défaut : ./tennisvision-studio)",
+    )
+    p_studio.add_argument("--port", type=int, default=8765, help="port local (défaut : 8765)")
+    p_studio.add_argument(
+        "--no-browser", action="store_true", help="ne pas ouvrir le navigateur automatiquement"
+    )
+    _ajouter_verbose(p_studio)
+
     p_val = sub.add_parser(
         "validate", help="vérifie des fichiers de sortie contre les contrats de données"
     )
@@ -789,6 +804,11 @@ def _evaluer(args: argparse.Namespace) -> None:
 
 
 def _executer(args: argparse.Namespace) -> int:
+    if args.commande == "studio":
+        from tennisvision.studio import lancer_studio
+
+        lancer_studio(args.dossier, args.port, ouvrir=not args.no_browser)
+        return 0
     if args.commande == "validate":
         return _valider(args)
     if args.commande == "eval":

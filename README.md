@@ -73,6 +73,26 @@ data/
 └── splits/        découpages train/val/test de TenniSet
 ```
 
+## Studio : l'interface web locale
+
+Le plus simple pour essayer : une page dans le navigateur, sans ligne de commande à retenir.
+
+```bash
+tennisvision studio
+```
+
+La commande ouvre `http://127.0.0.1:8765/` (accessible depuis ce PC seulement). On y importe une
+vidéo (glisser-déposer), on choisit l'extrait à analyser en secondes et les options, puis on suit
+la progression. Le résultat affiche la vidéo annotée (P1/P2, balle, minimap), des chiffres clés
+(part des images avec la balle, court calibré, vitesse de calcul) et les positions des joueurs
+en vue de dessus, avec les fichiers à télécharger. Compter environ 1 seconde de calcul pour 3 images
+sur un PC sans GPU : commencer par un échange de 10 à 20 s.
+
+Vidéos et analyses sont rangées dans `./tennisvision-studio/` (`--dossier` pour en changer,
+`--port`, `--no-browser`). Une seule analyse tourne à la fois. Les coups, points et
+statistiques de match ne sont pas encore calculés (étapes 3 à 5 de la [feuille de
+route](ROADMAP.md)).
+
 ## Utilisation
 
 ```bash
