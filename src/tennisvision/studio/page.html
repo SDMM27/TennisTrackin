@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TennisTrackin — Studio</title>
+<style>
+:root{--fd:Bahnschrift,"Arial Narrow","Roboto Condensed","Helvetica Neue",Arial,sans-serif;--ff:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;--bg:#0a0d12;--card:#12161d;--line:#ffffff1a;--tx:#fff;--mut:#9aa6b4;--acc:#e8ff3a;--acc3:#9be000;--err:#ff6b6b;--p1:#e8ff3a;--p2:#4fa8ff;--r:16px}
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.45 var(--ff);color:var(--tx);background:radial-gradient(120% 60% at 100% 0,#2b3a00 0,var(--bg) 55%) fixed,var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:baseline;gap:14px;padding:22px 28px 6px}
+h1{font:italic 700 30px/1 var(--fd);letter-spacing:.03em;transform:skewX(-4deg)}
+h1 i{color:var(--acc)}
+header p{color:var(--mut)}
+h2{font:italic 700 22px/1.1 var(--fd);letter-spacing:.03em;margin-bottom:12px}
+h3{font-size:12px;letter-spacing:.08em;font-weight:600;color:#aab6c4;text-transform:uppercase;margin:16px 0 8px}
+main{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:20px;padding:16px 28px 40px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:1fr;padding:12px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.col{display:flex;flex-direction:column;gap:20px}
+.pick{display:flex;gap:14px;align-items:center;width:100%;min-height:76px;padding:12px 16px;border-radius:var(--r);border:2px dashed var(--acc);background:#ffffff08;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.pick.over{background:#e8ff3a1a}
+.pick span{display:flex;flex-direction:column}.pick small{color:var(--mut)}
+.prog{height:8px;border-radius:8px;background:#ffffff14;overflow:hidden;margin:8px 0 4px}
+.prog span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc3),var(--acc));transition:width .4s}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;letter-spacing:.08em;font-weight:600;color:#aab6c4;text-transform:uppercase}
+select,input[type=number]{font:600 16px var(--ff);color:var(--tx);background:#0a0d12;border:1px solid var(--gl,#ffffff33);border-radius:10px;padding:9px 10px;width:100%}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.chk{display:flex;gap:10px;align-items:center;padding:6px 0;cursor:pointer}
+.chk input{accent-color:var(--acc);width:18px;height:18px}
+.btn{font:600 16px var(--ff);border-radius:12px;padding:11px 16px;border:1px solid #ffffff33;background:#ffffff10;color:var(--tx);cursor:pointer}
+.btn.pri{background:var(--acc);color:#0a0d12;border-color:var(--acc);width:100%;margin-top:12px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{font-size:13px;padding:6px 10px}
+.note{color:var(--mut);font-size:14px;margin-top:6px}
+.err{color:var(--err);font-size:14px;margin-top:6px}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#ffffff06;cursor:pointer;text-align:left;color:var(--tx);font:inherit}
+.item.sel{border-color:var(--acc);background:#e8ff3a12}
+.item .mh{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.item small{color:var(--mut)}
+.chip{font-size:11px;letter-spacing:.08em;font-weight:700;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.chip.ok{background:#9be00026;color:var(--acc)}.chip.run{background:#4fa8ff26;color:#8cc6ff}.chip.ko{background:#ff6b6b26;color:var(--err)}
+video{width:100%;border-radius:12px;background:#000;display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.stat{padding:12px;border-radius:12px;border:1px solid var(--line);background:#ffffff06}
+.stat b{display:block;font:italic 700 30px/1.1 var(--fd);letter-spacing:.03em}
+.stat small{color:var(--mut)}
+.grid2{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:18px;align-items:start}
+@media (max-width:1100px){.grid2{grid-template-columns:1fr}}
+.leg{display:flex;gap:14px;font-size:13px;color:var(--mut);margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.dl{display:flex;flex-wrap:wrap;gap:8px}
+.dl a{color:var(--tx);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:10px;border:1px solid #ffffff33}
+.dl a:hover{border-color:var(--acc)}
+.vide{color:var(--mut);padding:30px 0;text-align:center}
+.big{font:italic 700 64px/1 var(--fd);letter-spacing:.03em}
+</style>
+</head>
+<body>
+<header><h1>TennisTrackin <i>Studio</i></h1><p>Analyse locale de vos vidéos de match</p></header>
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>Nouvelle analyse</h2>
+      <input type="file" id="fichier" accept="video/*" hidden>
+      <button class="pick" id="pick" type="button">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16"/></svg>
+        <span><b>Importer une vidéo</b><small>Cliquez ou déposez un fichier (MP4, MOV…)</small></span>
+      </button>
+      <div id="envoi" hidden><div class="prog"><span id="envoiBarre"></span></div><small class="note" id="envoiTxt"></small></div>
+      <div class="err" id="envoiErr"></div>
+
+      <h3>Vidéo</h3>
+      <select id="video"></select>
+      <p class="note" id="videoInfo"></p>
+
+      <h3>Extrait à analyser</h3>
+      <div class="row">
+        <label class="f">Début (s)<input type="number" id="debut" min="0" step="0.5" value="0"></label>
+        <label class="f">Fin (s)<input type="number" id="fin" min="0" step="0.5" placeholder="fin"></label>
+      </div>
+      <p class="note" id="estimation"></p>
+
+      <h3>Options</h3>
+      <label class="chk"><input type="checkbox" id="optCourt" checked><span>Calibrer le court (minimap, positions)</span></label>
+      <label class="chk"><input type="checkbox" id="optBalle" checked><span>Suivre la balle</span></label>
+      <label class="chk"><input type="checkbox" id="optPose" checked><span>Pose des joueurs</span></label>
+      <label class="chk"><input type="checkbox" id="optVideo" checked><span>Vidéo annotée</span></label>
+      <button class="btn pri" id="lancer" type="button">Lancer l'analyse</button>
+      <div class="err" id="lancerErr"></div>
+    </section>
+
+    <section class="card">
+      <h2>Analyses</h2>
+      <div class="list" id="analyses"></div>
+    </section>
+  </div>
+
+  <section class="card" id="detail"><div class="vide">Importez une vidéo puis lancez une analyse : le résultat s'affichera ici.</div></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let videos = [], analyses = [], selection = null, minuterie = null;
+
+const fmtS = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m ? `${m} min ${String(s % 60).padStart(2, "0")} s` : `${s} s`; };
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ETAPES = {chargement: "Chargement des modèles", court: "Calibration du court", analyse: "Détection joueurs et balle", rendu: "Pose et vidéo annotée"};
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, {...opts, headers: {...(opts.headers || {}), "X-Studio": "1"}});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erreur || `erreur ${r.status}`);
+  return d;
+}
+
+// --- vidéos -------------------------------------------------------------------------------
+async function chargerVideos(choisir) {
+  videos = await api("/api/videos");
+  const sel = $("video");
+  sel.innerHTML = videos.length ? videos.map(v => `<option value="${esc(v.nom)}">${esc(v.nom)}</option>`).join("")
+                                : `<option value="">Aucune vidéo : importez-en une</option>`;
+  if (choisir) sel.value = choisir;
+  majVideo();
+}
+function videoCourante() { return videos.find(v => v.nom === $("video").value); }
+function majVideo() {
+  const v = videoCourante();
+  $("lancer").disabled = !v || !!v.erreur;
+  $("videoInfo").textContent = !v ? "" : v.erreur ? `Illisible : ${v.erreur}`
+    : `${fmtS(v.duree_s)} · ${v.largeur}×${v.hauteur} · ${v.fps} i/s · ${v.taille_mo} Mo`;
+  if (v && !v.erreur) { $("fin").max = $("debut").max = v.duree_s; if (!$("fin").value) $("fin").placeholder = `${v.duree_s} (fin)`; }
+  estimer();
+}
+function estimer() {
+  const v = videoCourante(); if (!v || v.erreur) return $("estimation").textContent = "";
+  const d = +$("debut").value || 0, f = $("fin").value === "" ? v.duree_s : +$("fin").value;
+  const duree = Math.max(0, f - d);
+  // Ordre de grandeur mesuré sur PC sans GPU : ~3 images/s, plus ~20 s de chargement des modèles.
+  const frames = duree * v.fps, secondes = 20 + frames / 3;
+  $("estimation").textContent = duree ? `${fmtS(duree)} de vidéo · environ ${fmtS(secondes)} de calcul sur ce PC` : "Extrait vide";
+  if (duree > 120) $("estimation").textContent += " — conseil : commencez par un échange de 10 à 20 s";
+}
+["debut", "fin"].forEach(id => $(id).addEventListener("input", estimer));
+$("video").addEventListener("change", () => { $("fin").value = ""; majVideo(); });
+
+function envoyer(fichier) {
+  $("envoiErr").textContent = ""; $("envoi").hidden = false;
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/videos?nom=" + encodeURIComponent(fichier.name));
+  xhr.setRequestHeader("X-Studio", "1");
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    $("envoiBarre").style.width = (100 * e.loaded / e.total) + "%";
+    $("envoiTxt").textContent = `${fichier.name} · ${Math.round(100 * e.loaded / e.total)} %`;
+  };
+  xhr.onload = () => {
+    $("envoi").hidden = true;
+    const d = JSON.parse(xhr.responseText || "{}");
+    if (xhr.status >= 300) return $("envoiErr").textContent = d.erreur || "Échec de l'import";
+    chargerVideos(d.nom);
+  };
+  xhr.onerror = () => { $("envoi").hidden = true; $("envoiErr").textContent = "Échec de l'import"; };
+  xhr.send(fichier);
+}
+$("pick").onclick = () => $("fichier").click();
+$("fichier").onchange = e => e.target.files[0] && envoyer(e.target.files[0]);
+const pick = $("pick");
+pick.ondragover = e => { e.preventDefault(); pick.classList.add("over"); };
+pick.ondragleave = () => pick.classList.remove("over");
+pick.ondrop = e => { e.preventDefault(); pick.classList.remove("over"); e.dataTransfer.files[0] && envoyer(e.dataTransfer.files[0]); };
+
+$("lancer").onclick = async () => {
+  $("lancerErr").textContent = "";
+  try {
+    const d = await api("/api/analyses", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+      video: $("video").value, debut_s: +$("debut").value || 0, fin_s: $("fin").value === "" ? null : +$("fin").value,
+      court: $("optCourt").checked, balle: $("optBalle").checked, pose: $("optPose").checked, video_annotee: $("optVideo").checked,
+    })});
+    selection = d.id; await chargerAnalyses();
+  } catch (e) { $("lancerErr").textContent = e.message; }
+};
+
+// --- analyses -----------------------------------------------------------------------------
+function chip(a) {
+  if (a.statut === "termine") return `<span class="chip ok">Prête</span>`;
+  if (a.statut === "erreur") return `<span class="chip ko">Erreur</span>`;
+  return `<span class="chip run">${Math.round(100 * (a.avancement || 0))} %</span>`;
+}
+function intervalle(a) { return `${fmtS(a.debut_s)} → ${a.fin_s == null ? "fin" : fmtS(a.fin_s)}`; }
+
+async function chargerAnalyses() {
+  analyses = await api("/api/analyses");
+  $("analyses").innerHTML = analyses.length ? analyses.map(a => `
+    <button class="item ${a.id === selection ? "sel" : ""}" data-id="${esc(a.id)}">
+      <span class="mh"><b>${esc(a.video)}</b>${chip(a)}</span>
+      <small>${intervalle(a)} · ${esc(a.cree.replace("T", " ").slice(0, 16))}</small>
+    </button>`).join("") : `<p class="note">Aucune analyse pour l'instant.</p>`;
+  document.querySelectorAll("#analyses .item").forEach(b => b.onclick = () => { selection = b.dataset.id; chargerAnalyses(); });
+  const enCours = analyses.some(a => a.statut === "en_cours" || a.statut === "en_attente");
+  $("lancer").disabled = enCours || !videoCourante();
+  $("lancer").textContent = enCours ? "Analyse en cours…" : "Lancer l'analyse";
+  if (!selection && analyses.length) selection = analyses[0].id;
+  afficher(analyses.find(a => a.id === selection));
+  clearTimeout(minuterie);
+  if (enCours) minuterie = setTimeout(chargerAnalyses, 1500);
+}
+
+let affichee = null;
+async function afficher(a) {
+  const zone = $("detail");
+  if (!a) return;
+  if (a.statut !== "termine") {
+    affichee = null;
+    zone.innerHTML = `<h2>${esc(a.video)}</h2><p class="note">${intervalle(a)}</p>` + (a.statut === "erreur"
+      ? `<p class="err">L'analyse a échoué : ${esc(a.message)}</p><button class="btn sm" id="suppr">Supprimer</button>`
+      : `<div class="big">${Math.round(100 * (a.avancement || 0))} %</div><div class="prog"><span style="width:${100 * (a.avancement || 0)}%"></span></div>
+         <p class="note">${esc(ETAPES[a.etape] || "En attente")}… La page se met à jour seule.</p>`);
+    if ($("suppr")) $("suppr").onclick = () => supprimer(a.id);
+    return;
+  }
+  if (affichee === a.id) return;  // déjà affichée : ne pas relancer la vidéo
+  affichee = a.id;
+  const r = a.resume || {}, s = r.sorties || {}, b = r.balle || {}, j = r.joueurs || {};
+  const f = n => `/fichiers/${encodeURIComponent(a.id)}/${String(n).split("/").map(encodeURIComponent).join("/")}`;
+  const tuiles = [
+    [fmtS(((r.intervalle_ms || {}).duree_ms ?? r.duree_ms ?? 0) / 1000 || ((a.fin_s ?? 0) - a.debut_s)), "de vidéo analysée"],
+    [b.taux_visible != null ? Math.round(100 * b.taux_visible) + " %" : "—", "des images avec la balle"],
+    [r.court ? (r.court.source === "user" ? "Manuel" : "Oui") : "Non", "court calibré"],
+    [s.players ? "P1 · P2" : "—", "joueurs identifiés"],
+    [r.fps_traitement ? r.fps_traitement.toFixed(1) + " i/s" : "—", "vitesse de calcul"],
+    [a.duree_s ? fmtS(a.duree_s) : "—", "durée du calcul"],
+  ];
+  zone.innerHTML = `
+    <div class="mh" style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+      <h2>${esc(a.video)}</h2><button class="btn sm" id="suppr">Supprimer</button></div>
+    <p class="note" style="margin:-6px 0 12px">${intervalle(a)}</p>
+    ${s.annotated ? `<video src="${f(s.annotated)}" controls preload="metadata"></video>` : `<p class="note">Pas de vidéo annotée (option désactivée).</p>`}
+    <div class="stats">${tuiles.map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><small>${l}</small></div>`).join("")}</div>
+    ${s.players ? `<h3>Positions des joueurs (vue de dessus)</h3><div class="grid2"><div><svg id="court" viewBox="-9 -19 18 38" style="width:100%;max-height:560px"></svg>
+      <div class="leg"><span><i style="background:var(--p1)"></i>P1</span><span><i style="background:var(--p2)"></i>P2</span><span>caméra en bas</span></div></div>
+      <div id="positions" class="note"></div></div>` : ""}
+    <h3>Fichiers</h3><div class="dl">${Object.values(s).filter(Boolean).map(n => `<a href="${f(n)}" download>${esc(n)}</a>`).join("")}${s.summary ? "" : `<a href="${f("summary.json")}" download>summary.json</a>`}</div>`;
+  $("suppr").onclick = () => supprimer(a.id);
+  if (s.players) dessinerPositions(f(s.players));
+}
+
+async function supprimer(id) {
+  if (!confirm("Supprimer cette analyse et ses fichiers ?")) return;
+  try { await api(`/api/analyses/${encodeURIComponent(id)}`, {method: "DELETE"}); } catch (e) { alert(e.message); }
+  selection = null; affichee = null; $("detail").innerHTML = `<div class="vide">Analyse supprimée.</div>`; chargerAnalyses();
+}
+
+// --- vue de dessus ------------------------------------------------------------------------
+// Repère du court (docs/contracts.md) : origine au centre du filet, x vers la droite, y vers la caméra.
+const L = 11.885, WD = 5.485, WS = 4.115, SV = 6.40;
+function lignesCourt() {
+  const l = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  return `<rect x="-8.8" y="-18.8" width="17.6" height="37.6" rx=".4" fill="#1f4f8a"/>
+    <g stroke="#fff" stroke-width=".07" fill="none">
+    <rect x="${-WD}" y="${-L}" width="${2 * WD}" height="${2 * L}"/>${l(-WS, -L, -WS, L)}${l(WS, -L, WS, L)}
+    ${l(-WS, -SV, WS, -SV)}${l(-WS, SV, WS, SV)}${l(0, -SV, 0, SV)}${l(0, -L, 0, -L + .25)}${l(0, L, 0, L - .25)}</g>
+    <line x1="-6.4" y1="0" x2="6.4" y2="0" stroke="#fff" stroke-width=".14" stroke-dasharray=".15 .1" opacity=".8"/>`;
+}
+async function dessinerPositions(url) {
+  const texte = await (await fetch(url)).text();
+  const [tete, ...lignes] = texte.trim().split(/\r?\n/);
+  const c = tete.split(","), ix = c.indexOf("foot_x_m"), iy = c.indexOf("foot_y_m"), ip = c.indexOf("player_id");
+  const pts = {P1: [], P2: []};
+  for (const ligne of lignes) {
+    const v = ligne.split(","), x = parseFloat(v[ix]), y = parseFloat(v[iy]), p = v[ip];
+    if (Number.isFinite(x) && Number.isFinite(y) && pts[p]) pts[p].push([x, y]);
+  }
+  const pas = arr => Math.max(1, Math.ceil(arr.length / 400));  // au plus ~400 points par joueur
+  const pointsSvg = (arr, coul) => arr.filter((_, i) => i % pas(arr) === 0)
+    .map(([x, y]) => `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r=".16" fill="${coul}" opacity=".55"/>`).join("");
+  $("court").innerHTML = lignesCourt() + pointsSvg(pts.P1, "var(--p1)") + pointsSvg(pts.P2, "var(--p2)");
+  const resume = (nom, arr) => {
+    if (!arr.length) return `<p><b>${nom}</b> : pas de position au sol.</p>`;
+    const ys = arr.map(p => Math.abs(p[1])), moy = ys.reduce((a, b) => a + b, 0) / ys.length;
+    const derriere = ys.filter(y => y > L).length / ys.length;
+    let dist = 0; for (let i = 1; i < arr.length; i++) dist += Math.hypot(arr[i][0] - arr[i - 1][0], arr[i][1] - arr[i - 1][1]);
+    return `<p style="margin-bottom:10px"><b style="color:${nom === "P1" ? "var(--p1)" : "var(--p2)"}">${nom}</b> · ${arr.length} positions<br>
+      distance moyenne au filet : <b>${moy.toFixed(1)} m</b><br>
+      temps derrière la ligne de fond : <b>${Math.round(100 * derriere)} %</b><br>
+      déplacement cumulé (approx.) : <b>${Math.round(dist)} m</b></p>`;
+  };
+  $("positions").innerHTML = resume("P1", pts.P1) + resume("P2", pts.P2) +
+    `<p>Positions estimées depuis les pieds des joueurs ; le déplacement cumulé inclut le bruit de détection.</p>`;
+}
+
+chargerVideos().then(chargerAnalyses).catch(e => { $("detail").innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>
