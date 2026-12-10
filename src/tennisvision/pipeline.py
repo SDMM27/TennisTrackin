@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 from typing import Protocol
 
+import cv2
+
 from tennisvision import __version__, config
 from tennisvision.balle.detecteur import Candidat, DetecteurBalle
 from tennisvision.balle.masque import MasqueCourt
@@ -17,6 +19,7 @@ from tennisvision.balle.trajectoire import (
     ecrire_ball_csv,
 )
 from tennisvision.config import DEFAULT_CONF, DEFAULT_IMGSZ
+from tennisvision.court.video import calibrer_video, ecrire_court_json
 from tennisvision.io.video import (
     VideoWriter,
     frame_index,
@@ -24,6 +27,15 @@ from tennisvision.io.video import (
     probe,
     resolve_interval,
     write_frames_parquet,
+)
+from tennisvision.joueurs import appliquer_pose, construire_players, ecrire_players_csv
+from tennisvision.joueurs.identite import changements_de_cote, histogramme_torse
+from tennisvision.joueurs.minimap import COULEURS, dessiner_minimap
+from tennisvision.joueurs.selection import (
+    dans_court_etendu,
+    homographie_a,
+    projeter,
+    segments_court,
 )
 from tennisvision.models import decrire_modele
 from tennisvision.tracking.detector import Detection, Tracker
@@ -36,6 +48,8 @@ logger = logging.getLogger(__name__)
 PAS_LOG = 250  # fréquence du log de progression (en frames)
 MODELE_BALLE_DEFAUT = "wasb_tennis"
 SANS_BALLE = "aucun"  # valeur de `modele_balle` qui désactive la balle
+MODELE_POSE_DEFAUT = "yolo11n_pose"
+PAS_HISTOGRAMME = 5  # histogramme d'apparence des personnes candidates toutes les N frames
 
 
 class SuiviObjets(Protocol):
@@ -97,32 +111,84 @@ def _balle_desactivee(modele_balle: str | None) -> bool:
     return modele_balle is None or modele_balle.lower() == SANS_BALLE
 
 
-def _ecrire_video_annote(
+def _seconde_passe(
     info,
     start: int,
     end: int,
-    chemin: Path,
+    chemin: Path | None,
     dets_par_frame: dict[int, list[Detection]],
     positions_balle: dict[int, tuple[float, float, bool]],
+    joueurs=None,
+    segments=None,
+    poseur=None,
 ) -> None:
-    """Seconde passe de décodage : personnes (détections stockées) et traînée de la balle.
+    """Seconde passe de décodage : pose des 2 joueurs (si `poseur`) et vidéo annotée (si
+    `chemin`) avec personnes, traînée de la balle, étiquettes P1/P2 et minimap.
 
     `positions_balle` : `frame_idx` -> (x, y, interpolée) pour les frames où la balle est visible.
+    `joueurs` : table `players.csv` (modifiée sur place par la pose).
     """
     sillage = BallTrail()
-    writer = VideoWriter(chemin, (info.width, info.height), info.fps_nominal)
+    writer = VideoWriter(chemin, (info.width, info.height), info.fps_nominal) if chemin else None
+    lignes_par_frame: dict[int, list[int]] = {}
+    if joueurs is not None:
+        for i, f in enumerate(joueurs["frame_idx"].to_numpy()):
+            lignes_par_frame.setdefault(int(f), []).append(i)
     frames = iter_frames(info.path, start, end)
     try:
         for idx, t_ms, image in frames:
+            lignes = lignes_par_frame.get(idx, [])
+            h = homographie_a(segments, idx) if segments else None
+            if poseur is not None and lignes:
+                boites = joueurs.loc[
+                    lignes, ["bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2"]
+                ].to_numpy()
+                for i, kp in zip(lignes, poseur.estimer(image, boites), strict=True):
+                    if kp is not None:
+                        appliquer_pose(joueurs, i, kp, h)
+            if writer is None:
+                continue
             position = positions_balle.get(idx)
             if position is None:
                 sillage.update(idx, None)
             else:
                 sillage.update(idx, position[:2], interpole=position[2])
-            writer.write(draw_frame(image, dets_par_frame.get(idx, ()), sillage, idx, t_ms), t_ms)
+            sortie = draw_frame(image, dets_par_frame.get(idx, ()), sillage, idx, t_ms)
+            positions_sol = {}
+            for i in lignes:
+                ligne = joueurs.loc[i]
+                pid = ligne["player_id"]
+                couleur = COULEURS.get(pid, (0, 0, 255))
+                cv2.putText(
+                    sortie,
+                    pid,
+                    (int(ligne["bbox_x1"]), max(12, int(ligne["bbox_y1"]) - 6)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    couleur,
+                    2,
+                    cv2.LINE_AA,
+                )
+                positions_sol[pid] = (ligne["foot_x_m"], ligne["foot_y_m"])
+            if segments:
+                dessiner_minimap(sortie, positions_sol)
+            writer.write(sortie, t_ms)
     finally:
         frames.close()
-        writer.release()
+        if writer is not None:
+            writer.release()
+
+
+def _histogrammes_candidats(image, dets: list[Detection], h, sortie: dict) -> None:
+    """Histogramme d'apparence des personnes dont les pieds tombent dans le court étendu."""
+    pieds_x = [(d.x1 + d.x2) / 2 for d in dets]
+    pieds_y = [d.y2 for d in dets]
+    x, y = projeter(h, pieds_x, pieds_y)
+    for d, dedans in zip(dets, dans_court_etendu(x, y), strict=True):
+        if dedans:
+            hist = histogramme_torse(image, (d.x1, d.y1, d.x2, d.y2))
+            if hist is not None:
+                sortie[(d.frame_idx, d.track_id)] = hist
 
 
 def analyze(
@@ -145,6 +211,14 @@ def analyze(
     params_trajectoire: ParamsTrajectoire | None = None,
     personnes: bool = True,
     architecture_balle: str | None = None,
+    calibrer: bool = True,
+    pose: bool = True,
+    modele_pose: str | None = MODELE_POSE_DEFAUT,
+    estimateur_pose=None,
+    evenements: str | Path | None = None,
+    cote_p1: str = "proche",
+    inverser_joueurs: bool = False,
+    pas_court_s: float = 5.0,
 ) -> dict:
     """Analyse un intervalle de frames d'une vidéo et écrit les résultats.
 
@@ -166,6 +240,14 @@ def analyze(
     requise pour un fichier de poids local, par exemple issu de `ball train`). `court` (court.json) ou `masque`
     (polygone manuel) restreignent les candidats balle ; les deux ensemble sont refusés.
 
+    Court et joueurs (Lot 5) : sans `court` ni `masque`, `calibrer=True` calibre le court sur
+    l'intervalle (coins manuels de `match` en repli) et écrit `court.json`, qui sert aussi de
+    masque pour la balle. Avec une calibration et le suivi des personnes, les 2 joueurs sont
+    retenus et identifiés (`players.csv`) : `evenements` (events.json avec `game`/`set`/`point`)
+    donne les changements de côté, `cote_p1` le côté de P1 au début (`proche` / `loin`),
+    `inverser_joueurs` échange P1 et P2, `pas_court_s` règle le pas des contrôles de dérive. `pose` estime leurs 17 points clés (`modele_pose`, ou
+    `estimateur_pose`, objet `estimer(image, boites)`).
+
     Retourne le contenu de summary.json (chemins relatifs au dossier de sortie) plus la clé
     `dossier` (chemin absolu, pour l'affichage uniquement).
     """
@@ -173,6 +255,15 @@ def analyze(
     start, end = resolve_interval(info, start, end)
     if match is not None:
         match = _verifier_match(match)
+    if cote_p1 not in ("proche", "loin"):
+        raise ValueError("cote_p1 vaut `proche` ou `loin`")
+    changements = None
+    if evenements is not None:
+        with open(evenements, encoding="utf-8") as f:
+            changements = changements_de_cote(json.load(f).get("events", []))
+    resultat_court = None
+    if court is None and masque is None and calibrer:
+        resultat_court = calibrer_video(info.path, start, end, match_json=match, pas_s=pas_court_s)
     masque_court, source_masque = _charger_masque(court, masque)
     avec_balle = detecteur_balle is not None or not _balle_desactivee(modele_balle)
     if not personnes and not avec_balle:
@@ -197,6 +288,30 @@ def analyze(
         else config.output_root() / f"{info.path.stem}_{start}-{end}"
     )
     out_dir.mkdir(parents=True, exist_ok=True)
+    chemin_court = None
+    if resultat_court is not None:
+        chemin_court = ecrire_court_json(resultat_court, out_dir / "court.json")
+        if chemin_court is not None and avec_balle:
+            try:
+                masque_court, _ = _charger_masque(chemin_court, None)
+                source_masque = "court.json (calibration automatique)"
+            except ValueError as exc:  # caméra plus proche du fond que la marge du masque
+                logger.warning("Masque balle non construit (%s) : balle sans masque", exc)
+        elif resultat_court.message:
+            logger.warning("Court : %s", resultat_court.message)
+    fichier_court = chemin_court if chemin_court is not None else court
+    segments = []
+    if fichier_court is not None:
+        with open(fichier_court, encoding="utf-8") as f:
+            segments = segments_court(json.load(f))
+    avec_joueurs = personnes and bool(segments)
+    if avec_joueurs and pose and estimateur_pose is None and modele_pose is not None:
+        from tennisvision.joueurs.pose import EstimateurPose
+
+        estimateur_pose = EstimateurPose(modele_pose, device=device)
+    if not pose:
+        estimateur_pose = None
+    histogrammes: dict = {}
     chemin_parquet = write_frames_parquet(info.path, out_dir / "frames.parquet")
     if match is not None:
         shutil.copyfile(match, out_dir / "match.json")
@@ -211,7 +326,12 @@ def analyze(
     try:
         for idx, t_ms, image in frames:
             if personnes:
-                toutes.extend(tracker.update(idx, image))
+                dets = tracker.update(idx, image)
+                toutes.extend(dets)
+                if avec_joueurs and dets and (idx - start) % PAS_HISTOGRAMME == 0:
+                    h = homographie_a(segments, idx)
+                    if h is not None:
+                        _histogrammes_candidats(image, dets, h, histogrammes)
             if avec_balle:
                 candidats.extend(detecteur_balle.pousser(idx, image))
             temps[idx] = t_ms
@@ -242,8 +362,16 @@ def analyze(
             "masque": source_masque,
         }
 
+    df = detections_to_dataframe(toutes, temps)
+    joueurs = None
+    diagnostic_joueurs = None
+    if avec_joueurs:
+        joueurs, diagnostic_joueurs = construire_players(
+            df, segments, info.fps_nominal, histogrammes, changements, cote_p1, inverser_joueurs
+        )
+
     chemin_video = out_dir / "annotated.mp4"
-    if write_video:
+    if write_video or (joueurs is not None and estimateur_pose is not None):
         dets_par_frame: dict[int, list[Detection]] = {}
         for det in toutes:
             dets_par_frame.setdefault(det.frame_idx, []).append(det)
@@ -251,10 +379,22 @@ def analyze(
         if table_balle is not None:
             for ligne in table_balle[table_balle["visible"] == 1].itertuples():
                 positions[int(ligne.frame_idx)] = (ligne.x, ligne.y, ligne.source == "interpolated")
-        _ecrire_video_annote(info, start, end, chemin_video, dets_par_frame, positions)
+        _seconde_passe(
+            info,
+            start,
+            end,
+            chemin_video if write_video else None,
+            dets_par_frame,
+            positions,
+            joueurs,
+            segments,
+            estimateur_pose if joueurs is not None else None,
+        )
     duree = time.perf_counter() - t0  # de bout en bout : passe unique, post-traitement, vidéo
 
-    df = detections_to_dataframe(toutes, temps)
+    chemin_players = out_dir / "players.csv"
+    if joueurs is not None:
+        ecrire_players_csv(joueurs, chemin_players)
     chemin_csv = out_dir / "tracks.csv"
     if personnes:
         df.to_csv(chemin_csv, index=False)
@@ -267,6 +407,23 @@ def analyze(
         resume.pop("top_identites")
     resume["modele"] = modele
     resume["balle"] = bloc_balle
+    resume["court"] = (
+        resultat_court.resume()
+        if resultat_court is not None
+        else ({"source": "fichier"} if court is not None else None)
+    )
+    if joueurs is not None:
+        resume["joueurs"] = {
+            **diagnostic_joueurs,
+            "pose": estimateur_pose is not None,
+            "modele_pose": decrire_modele(modele_pose)
+            if estimateur_pose is not None and modele_pose
+            else None,
+            "cote_p1_initial": cote_p1,
+            "inverse": inverser_joueurs,
+        }
+    else:
+        resume["joueurs"] = None
     resume["version_tennisvision"] = __version__
     resume["duree_traitement_s"] = round(duree, 2)
     resume["fps_traitement"] = round(n_traitees / duree, 2) if duree > 0 else 0.0
@@ -277,6 +434,8 @@ def analyze(
         "frames": chemin_parquet.name,
         "summary": "summary.json",
         "match": "match.json" if match is not None else None,
+        "court": chemin_court.name if chemin_court is not None else None,
+        "players": chemin_players.name if joueurs is not None else None,
     }
     with open(out_dir / "summary.json", "w", encoding="utf-8") as f:
         json.dump(resume, f, indent=2, ensure_ascii=False)

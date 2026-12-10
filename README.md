@@ -123,7 +123,13 @@ référencées par des chemins **relatifs** dans `summary.json` :
 - `summary.json` : résumé chiffré (intervalle en frames et en ms, durée, identités suivies,
   bloc `balle` (modèle, taux de frames visibles, diagnostic du post-traitement), modèle YOLO
   utilisé avec sa somme SHA-256, version, vitesse) ;
-- `match.json` : copie du fichier donné par `--match`, s'il y en a un.
+- `match.json` : copie du fichier donné par `--match`, s'il y en a un ;
+- `court.json` : calibration image → court (homographie ITF, 14 points clés, segments si le
+  téléphone bouge), si elle est fiable ou si `match.json` donne les 4 coins (`court_corners`) ;
+- `players.csv` : les 2 joueurs seulement, identités P1/P2 stables, pieds au sol en mètres et
+  17 points clés de pose ; la vidéo annotée porte les étiquettes P1/P2 et une minimap vue de
+  dessus. Voir `docs/court_joueurs.md` (options `--no-court`, `--no-pose`, `--events`,
+  `--p1-side`, `--swap-players`) ; `tennisvision court calibrate` calibre seul le court.
 
 **Vidéos de téléphone** : la cadence variable est gérée (les durées viennent des horodatages
 réels, jamais de `frame_idx / fps`) et la métadonnée de rotation est appliquée. Une vidéo qui
@@ -203,7 +209,7 @@ ruff check src tests
 - La balle vient d'un réseau dédié (WASB-SBDT, poids publics entraînés sur du tennis de
   diffusion), pas de YOLO : voir `docs/balle.md` pour la chaîne de traitement, les licences
   (celle des données d'entraînement des poids n'est pas vérifiée) et les mesures.
-- `n_identites` compte toutes les personnes suivies (arbitres, ramasseurs, public), pas seulement
-  les 2 joueurs : le filtrage par position sur le court viendra avec la calibration (étape 2).
+- `n_identites` compte toutes les personnes suivies (arbitres, ramasseurs, public) ;
+  `players.csv` ne garde que les 2 joueurs (sélection par position sur le court calibré).
 - Les vidéos TenniSet sont des images de diffusion TV (changements de plan, ralentis) : le
   tracking est réinitialisé de fait à chaque changement de plan.

@@ -15,6 +15,7 @@ qui indique la commande à lancer.
 
 ```
 tennisvision models pull yolo11n
+tennisvision models pull yolo11n_pose   # pose des 2 joueurs (Lot 5)
 ```
 
 Télécharge le fichier et vérifie sa somme SHA-256 avant de le placer dans le cache.

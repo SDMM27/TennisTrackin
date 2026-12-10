@@ -112,6 +112,34 @@ def _ajouter_options_analyse(parser: argparse.ArgumentParser) -> None:
     _ajouter_architecture_balle(parser, "--ball-architecture")
     _ajouter_options_masque(parser, "--ball-threshold")
     parser.add_argument("--no-video", action="store_true", help="ne pas écrire la vidéo annotée")
+    parser.add_argument(
+        "--no-court",
+        action="store_true",
+        help="ne pas calibrer le court automatiquement (sans --court : ni court.json, ni players.csv)",
+    )
+    parser.add_argument(
+        "--no-pose", action="store_true", help="ne pas estimer la pose des 2 joueurs"
+    )
+    parser.add_argument(
+        "--court-step",
+        type=float,
+        default=5.0,
+        help="pas des contrôles de dérive du court, en s (défaut : 5 ; 0,4 pour une vidéo TV)",
+    )
+    parser.add_argument(
+        "--events",
+        type=Path,
+        help="events.json avec les jeux (game/set/point) : changements de côté des joueurs",
+    )
+    parser.add_argument(
+        "--p1-side",
+        choices=["proche", "loin"],
+        default="proche",
+        help="côté de P1 au début de la vidéo (défaut : proche)",
+    )
+    parser.add_argument(
+        "--swap-players", action="store_true", help="échange P1 et P2 (correction utilisateur)"
+    )
     _ajouter_verbose(parser)
 
 
@@ -193,6 +221,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--images", type=Path, help="dossier où enregistrer la frame médiane de chaque frappe"
     )
     _ajouter_verbose(p_side)
+
+    p_court = sub.add_parser("court", help="calibration du court (court.json)")
+    sub_court = p_court.add_subparsers(dest="action", required=True)
+    p_cal = sub_court.add_parser(
+        "calibrate", help="calibre le court d'une vidéo (fond, lignes, dérive, repli manuel)"
+    )
+    p_cal.add_argument("video", type=Path, help="vidéo")
+    _ajouter_intervalle(p_cal)
+    p_cal.add_argument("-o", "--output", type=Path, default=Path("court.json"), help="sortie")
+    p_cal.add_argument("--match", type=Path, help="match.json (court_corners : repli manuel)")
+    p_cal.add_argument(
+        "--step", type=float, default=5.0, help="pas des contrôles de dérive, en s (défaut : 5)"
+    )
+    p_cal.add_argument(
+        "--manual", action="store_true", help="utilise les coins de match.json sans essai auto"
+    )
+    _ajouter_verbose(p_cal)
 
     p_mod = sub.add_parser("models", help="gère les modèles du registre (cache utilisateur)")
     sub_mod = p_mod.add_subparsers(dest="action", required=True)
@@ -308,6 +353,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_train.add_argument("--max-batches", type=int, help="lots par époque au plus (essais rapides)")
     _ajouter_verbose(p_train)
+    p_fps = sub_ball.add_parser(
+        "fps-check",
+        help="compare la balle à pleine cadence et décimée d'un facteur 2 (test 30/60 fps)",
+    )
+    p_fps.add_argument("video", type=Path, help="vidéo annotée (60 fps)")
+    p_fps.add_argument("--gt", type=Path, required=True, help="ball.csv de vérité terrain")
+    p_fps.add_argument("--model", default=MODELE_BALLE_DEFAUT, help="modèle de balle")
+    _ajouter_architecture_balle(p_fps, "--ball-architecture")
+    p_fps.add_argument("--device", help="périphérique de calcul, ex. cpu ou 0")
+    p_fps.add_argument(
+        "--ball-threshold", dest="seuil_balle", type=float, default=0.5, help="seuil (défaut 0,5)"
+    )
+    p_fps.add_argument("-o", "--output-dir", type=Path, help="dossier des sorties (JSON, CSV)")
+    _ajouter_verbose(p_fps)
+
     p_onnx = sub_ball.add_parser("export-onnx", help="exporte un modèle de balle en ONNX")
     p_onnx.add_argument("output", metavar="OUTPUT", type=Path, help="fichier .onnx de sortie")
     p_onnx.add_argument(
@@ -477,8 +537,34 @@ def _analyser(args: argparse.Namespace, video: Path, start: int, end: int | None
         court=args.court,
         masque=args.mask,
         architecture_balle=args.architecture_balle,
+        calibrer=not args.no_court,
+        pose=not args.no_pose,
+        evenements=args.events,
+        cote_p1=args.p1_side,
+        inverser_joueurs=args.swap_players,
+        pas_court_s=args.court_step,
     )
     _afficher_resume(resume)
+
+
+def _court(args: argparse.Namespace) -> int:
+    from tennisvision.court.video import calibrer_video, ecrire_court_json
+
+    resultat = calibrer_video(
+        args.video,
+        args.start or 0,
+        args.end,
+        match_json=args.match,
+        pas_s=args.step,
+        forcer_manuel=args.manual,
+    )
+    chemin = ecrire_court_json(resultat, args.output)
+    print(json.dumps(resultat.resume(), indent=2, ensure_ascii=False))
+    if chemin is None:
+        print(f"Aucun court.json écrit : {resultat.message}")
+        return 3
+    print(f"court.json : {chemin}")
+    return 0
 
 
 def _balle(args: argparse.Namespace) -> None:
@@ -501,6 +587,20 @@ def _balle(args: argparse.Namespace) -> None:
         return
     if args.action == "train":
         _entrainer(args)
+        return
+    if args.action == "fps-check":
+        from tennisvision.balle.cadence import comparer_cadences
+
+        resultat = comparer_cadences(
+            args.video,
+            args.gt,
+            args.model,
+            args.device,
+            args.architecture_balle,
+            args.seuil_balle,
+            args.output_dir,
+        )
+        print(json.dumps(resultat, indent=2, ensure_ascii=False))
         return
     from tennisvision.balle import export
 
@@ -703,6 +803,8 @@ def _executer(args: argparse.Namespace) -> int:
     if args.commande == "ball":
         _balle(args)
         return 0
+    if args.commande == "court":
+        return _court(args)
     if args.commande == "models":
         _models(args)
     elif args.commande == "tenniset" and args.action == "export-events":
@@ -736,7 +838,7 @@ def main(argv: list[str] | None = None) -> int:
     bornes ou `match.json` invalides, `--court` et `--mask` donnés ensemble, point TenniSet inconnu,
     modèle (YOLO ou balle) absent du cache — le message
     indique `models pull` —, téléchargement ou import de modèle en échec, dossier sans fichier de
-    contrat…).
+    contrat…), 3 `court calibrate` sans calibration fiable ni coins manuels (aucun court.json).
     """
     try:
         args = build_parser().parse_args(argv)

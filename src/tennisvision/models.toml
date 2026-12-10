@@ -21,3 +21,11 @@ url = "https://drive.usercontent.google.com/download?id=1BCnmvDX-LZpbkk4vlMEXMm-
 sha256 = "f9995157411550c9f5a829e6fa58d2d7c276912fa9b02e5509c199f91b37a51d"
 licence = "MIT (code WASB-SBDT) ; poids entraînés sur le jeu TrackNet tennis, licence des données non vérifiée (ADR-005)"
 description = "TrackNetV2 (U-Net) du banc WASB-SBDT, balle de tennis, 3 images -> 3 cartes de chaleur"
+
+[yolo11n_pose]
+version = "11"
+fichier = "yolo11n-pose.pt"
+url = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n-pose.pt"
+sha256 = "869e83fcdffdc7371fa4e34cd8e51c838cc729571d1635e5141e3075e9319dc0"
+licence = "AGPL-3.0"
+description = "YOLO11 nano pose COCO (17 points clés), appliqué seulement aux 2 joueurs retenus (Lot 5)"

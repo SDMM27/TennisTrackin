@@ -161,6 +161,8 @@ def test_summary_sans_chemin_absolu(sortie, tmp_path):
         "frames": "frames.parquet",
         "summary": "summary.json",
         "match": "match.json",
+        "court": None,  # vidéo synthétique sans court : pas de calibration
+        "players": None,
     }
 
 
@@ -297,6 +299,7 @@ def test_masque_court_json(video_vfr, tmp_path, faux_balle):
         tracker=FauxTracker(),
         detecteur_balle=faux_balle,
         court=COURT,
+        pose=False,  # poids de pose absents en CI
     )
     assert resume["balle"]["masque"] == "court.json"
 

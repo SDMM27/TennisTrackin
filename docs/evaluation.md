@@ -110,6 +110,8 @@ Chaque segment gt est comparé au segment prédit valide à son `valid_from_fram
 est compté dans `n_segments_manques`. `erreur_px` : distance entre points clés prédits et vrais
 (points non nuls des deux côtés). `erreur_cm` : points clés gt projetés par l'homographie prédite
 (coordonnées homogènes) puis comparés à `COURT_KEYPOINTS_M`.
+Chaque bloc donne `moyenne`, `mediane`, `max`, `n` et la liste `valeurs` ; l'agrégat recalcule
+la médiane sur toutes les valeurs (critère du Lot 5 : médiane ≤ 10 cm).
 
 ### Joueurs (`players.csv`)
 

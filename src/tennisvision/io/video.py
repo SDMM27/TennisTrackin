@@ -249,6 +249,38 @@ def iter_frames(
         container.close()
 
 
+def lire_frames(path: str | Path, indices) -> Iterator[Frame]:
+    """Lit des frames isolées (indices croissants) : un saut par frame, même conteneur.
+
+    Plus rapide qu'`iter_frames` quand les frames voulues sont espacées (échantillonnage pour la
+    calibration du court). Un indice hors de la vidéo lève `ValueError`.
+    """
+    info = probe(path)
+    cibles = sorted({int(i) for i in indices})
+    if cibles and (cibles[0] < 0 or cibles[-1] >= info.n_frames):
+        raise ValueError(f"indices hors de la vidéo (0 à {info.n_frames - 1})")
+    pts, time_base = _pts_index(info.path)
+    position = {p: i for i, p in enumerate(pts)}
+    facteur = float(time_base) * 1000.0
+    container = _ouvrir(info.path)
+    try:
+        stream = container.streams.video[0]
+        for cible in cibles:
+            container.seek(pts[cible], stream=stream, backward=True, any_frame=False)
+            for decodee in container.decode(stream):
+                if decodee.pts is None:
+                    continue
+                idx = position.get(int(decodee.pts))
+                if idx is None or idx < cible:
+                    continue
+                if idx == cible:
+                    image = _appliquer_rotation(decodee.to_ndarray(format="bgr24"), info.rotation)
+                    yield Frame(idx, (pts[idx] - pts[0]) * facteur, image)
+                break
+    finally:
+        container.close()
+
+
 class VideoWriter:
     """Écrivain H.264 (repli mpeg4), utilisable comme gestionnaire de contexte.
 
