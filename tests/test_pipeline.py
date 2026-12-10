@@ -299,6 +299,7 @@ def test_masque_court_json(video_vfr, tmp_path, faux_balle):
         tracker=FauxTracker(),
         detecteur_balle=faux_balle,
         court=COURT,
+        pose=False,  # poids de pose absents en CI
     )
     assert resume["balle"]["masque"] == "court.json"
 
