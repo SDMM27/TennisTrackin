@@ -169,3 +169,15 @@ def test_protections_navigateur(serveur, video_synthetique):
     # Rebinding DNS : nom d'hôte étranger
     assert requete(f"{base}/api/videos", entetes={"Host": "attaquant.example"})[0] == 403
     assert list(studio.analyses.iterdir()) == []
+
+
+def test_robustesse(tmp_path, video_synthetique):
+    studio = Studio(tmp_path, analyse=fausse_analyse([]))
+    (tmp_path / "etat.json").write_text('{"statut": "secret"}')  # hors de analyses/
+    assert studio.etat("..\\") is None and studio.etat("../") is None
+    assert studio.resume("..") is None
+    (tmp_path / "analyses" / "abime").mkdir()
+    (tmp_path / "analyses" / "abime" / "etat.json").write_text("{pas du json")
+    Studio(tmp_path, analyse=fausse_analyse([]))  # démarre quand même
+    with pytest.raises(ValueError, match="vide"):
+        studio.recevoir_video("a.mp4", None, 0)

@@ -222,7 +222,7 @@ async function afficher(a) {
   if (affichee === a.id) return;  // déjà affichée : ne pas relancer la vidéo
   affichee = a.id;
   const r = a.resume || {}, s = r.sorties || {}, b = r.balle || {}, j = r.joueurs || {};
-  const f = n => `/fichiers/${encodeURIComponent(a.id)}/${n}`;
+  const f = n => `/fichiers/${encodeURIComponent(a.id)}/${String(n).split("/").map(encodeURIComponent).join("/")}`;
   const tuiles = [
     [fmtS(((r.intervalle_ms || {}).duree_ms ?? r.duree_ms ?? 0) / 1000 || ((a.fin_s ?? 0) - a.debut_s)), "de vidéo analysée"],
     [b.taux_visible != null ? Math.round(100 * b.taux_visible) + " %" : "—", "des images avec la balle"],

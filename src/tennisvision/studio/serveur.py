@@ -90,6 +90,8 @@ class Studio:
         return sortie
 
     def recevoir_video(self, nom: str, flux, longueur: int) -> str:
+        if longueur <= 0:
+            raise ValueError("fichier vide")
         nom = nom_sur(nom)
         if Path(nom).suffix.lower() not in EXTENSIONS_VIDEO:
             raise ValueError(f"extension non prise en charge : {Path(nom).suffix or '(aucune)'}")
@@ -119,18 +121,29 @@ class Studio:
         chemin = self.analyses / ident / "etat.json"
         chemin.write_text(json.dumps(etat, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def _dossier(self, ident: str) -> Path | None:
+        dossier = chemin_dans(self.analyses, nom_sur(ident))
+        return None if dossier is None or dossier == self.analyses.resolve() else dossier
+
     def etat(self, ident: str) -> dict | None:
         if ident in self._etats:
             return dict(self._etats[ident])
-        chemin = self.analyses / ident / "etat.json"
-        if not chemin.is_file():
+        dossier = self._dossier(ident)
+        chemin = dossier / "etat.json" if dossier is not None else None
+        if chemin is None or not chemin.is_file():
             return None
-        return json.loads(chemin.read_text(encoding="utf-8"))
+        try:
+            return json.loads(chemin.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
 
     def _reprendre_interrompues(self) -> None:
         """Une analyse « en cours » au démarrage a été coupée (studio fermé) : erreur."""
         for chemin in self.analyses.glob("*/etat.json"):
-            etat = json.loads(chemin.read_text(encoding="utf-8"))
+            try:
+                etat = json.loads(chemin.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
             if etat.get("statut") in {"en_attente", "en_cours"}:
                 etat.update(statut="erreur", message="analyse interrompue (studio fermé)")
                 chemin.write_text(json.dumps(etat, ensure_ascii=False, indent=2), "utf-8")
@@ -144,10 +157,14 @@ class Studio:
         return sorted(sortie, key=lambda e: e.get("cree", ""), reverse=True)
 
     def resume(self, ident: str) -> dict | None:
-        chemin = self.analyses / ident / "summary.json"
-        if not chemin.is_file():
+        dossier = self._dossier(ident)
+        chemin = dossier / "summary.json" if dossier is not None else None
+        if chemin is None or not chemin.is_file():
             return None
-        return json.loads(chemin.read_text(encoding="utf-8"))
+        try:
+            return json.loads(chemin.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
 
     def lancer(self, demande: dict) -> str:
         video = self.videos / nom_sur(str(demande.get("video", "")))
@@ -172,7 +189,11 @@ class Studio:
         with self._verrou:
             if self._en_cours is not None:
                 raise RuntimeError("une analyse est déjà en cours")
-            ident = datetime.now().strftime("%Y%m%d-%H%M%S") + "_" + video.stem[:40]
+            base = datetime.now().strftime("%Y%m%d-%H%M%S") + "_" + video.stem[:40]
+            ident, n = base, 1
+            while (self.analyses / ident).exists():
+                n += 1
+                ident = f"{base}_{n}"
             (self.analyses / ident).mkdir(parents=True)
             self._en_cours = ident
         etat = {
@@ -235,8 +256,8 @@ class Studio:
     def supprimer(self, ident: str) -> None:
         if ident == self._en_cours:
             raise RuntimeError("analyse en cours")
-        dossier = chemin_dans(self.analyses, nom_sur(ident))
-        if dossier is None or not dossier.is_dir() or dossier == self.analyses.resolve():
+        dossier = self._dossier(ident)
+        if dossier is None or not dossier.is_dir():
             raise FileNotFoundError(ident)
         shutil.rmtree(dossier)
         self._etats.pop(ident, None)
@@ -376,8 +397,11 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 self._erreur(404, "introuvable")
         except RuntimeError as exc:
             self._erreur(409, str(exc))
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (ValueError, OverflowError, json.JSONDecodeError) as exc:
             self._erreur(400, str(exc))
+        except Exception as exc:  # noqa: BLE001 - toujours une réponse JSON au navigateur
+            logger.error("Requête %s : %s", self.path, traceback.format_exc())
+            self._erreur(500, f"{type(exc).__name__} : {exc}")
 
     def do_DELETE(self):
         if not self._ecriture_autorisee():
