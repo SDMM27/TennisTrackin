@@ -130,6 +130,10 @@ def test_refus_et_erreurs(serveur, video_synthetique):
     assert requete(f"{base}/api/videos?nom=notes.txt", b"x")[0] == 400
     assert requete(f"{base}/api/analyses", {"video": "absente.mp4"})[0] == 400
     assert requete(f"{base}/api/analyses", {"video": "m.mp4", "debut_s": 9999})[0] == 400
+    assert (
+        requete(f"{base}/api/analyses", {"video": "m.mp4", "debut_s": 0.8, "fin_s": 0.2})[0] == 400
+    )
+    assert requete(f"{base}/api/analyses", {"video": "m.mp4", "debut_s": "abc"})[0] == 400
 
     _, corps, _ = requete(f"{base}/api/analyses", {"video": "m.mp4"})
     ident = json.loads(corps)["id"]

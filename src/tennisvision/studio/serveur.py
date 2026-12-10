@@ -172,10 +172,16 @@ class Studio:
             raise ValueError("vidéo introuvable dans le studio")
         info = probe(video)
         fps = info.fps_nominal or 25.0
-        debut_s = float(demande.get("debut_s") or 0)
-        fin_s = demande.get("fin_s")
+        try:
+            debut_s = float(demande.get("debut_s") or 0)
+            fin_s = demande.get("fin_s")
+            fin_s = None if fin_s in (None, "") else float(fin_s)
+        except (TypeError, ValueError):
+            raise ValueError("début et fin doivent être des nombres de secondes") from None
+        if fin_s is not None and fin_s <= debut_s:
+            raise ValueError("la fin doit être après le début")
         start = max(0, round(debut_s * fps))
-        end = None if fin_s in (None, "") else max(start, round(float(fin_s) * fps))
+        end = None if fin_s is None else max(start, round(fin_s * fps))
         if start >= info.n_frames:
             raise ValueError(
                 f"le début ({debut_s} s) dépasse la vidéo ({info.duration_ms / 1000:.1f} s)"
