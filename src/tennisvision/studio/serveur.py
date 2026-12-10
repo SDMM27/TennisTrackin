@@ -333,23 +333,35 @@ class Gestionnaire(BaseHTTPRequestHandler):
                 pass
 
     # --- protections ----------------------------------------------------------------------
-    def _hote_local(self) -> bool:
+    def _hote_local(self, vider: bool = False) -> bool:
         """Refuse un `Host` étranger (rebinding DNS : un site qui se ferait passer pour local)."""
         hote = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         if hote in HOTES_LOCAUX:
             return True
+        if vider:
+            self._vider_corps()
         self._erreur(403, "hôte non autorisé")
         return False
 
     def _ecriture_autorisee(self) -> bool:
         """Les écritures exigent l'en-tête `X-Studio` : un autre site ne peut pas l'envoyer sans
         une requête préalable CORS, que le studio n'accepte jamais."""
-        if not self._hote_local():
-            return False
-        if self.headers.get("X-Studio") == "1":
-            return True
-        self._erreur(403, "en-tête X-Studio manquant")
+        if self._hote_local(vider=True):
+            if self.headers.get("X-Studio") == "1":
+                return True
+            self._vider_corps()
+            self._erreur(403, "en-tête X-Studio manquant")
         return False
+
+    def _vider_corps(self) -> None:
+        """Lit le corps d'une requête refusée : répondre sans l'avoir lu fait couper la
+        connexion par Windows avant que le client ne lise la réponse. Au-delà d'un petit
+        corps, la connexion est simplement fermée."""
+        longueur = int(self.headers.get("Content-Length") or 0)
+        if 0 < longueur <= TAILLE_BLOC:
+            self.rfile.read(longueur)
+        elif longueur:
+            self.close_connection = True
 
     # --- routes ----------------------------------------------------------------------------
     def do_GET(self):
@@ -395,6 +407,8 @@ class Gestionnaire(BaseHTTPRequestHandler):
         try:
             if url.path == "/api/videos":
                 nom = parse_qs(url.query).get("nom", [""])[0]
+                if Path(nom_sur(nom)).suffix.lower() not in EXTENSIONS_VIDEO:
+                    self._vider_corps()  # refus avant lecture : voir `_vider_corps`
                 self._json({"nom": self.studio.recevoir_video(nom, self.rfile, longueur)}, 201)
             elif url.path == "/api/analyses":
                 demande = json.loads(self.rfile.read(longueur) or b"{}")
